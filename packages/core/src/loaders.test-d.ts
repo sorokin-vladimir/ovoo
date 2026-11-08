@@ -1,6 +1,7 @@
 import { expectTypeOf, test } from 'vitest';
 import {
 	type FullPathPattern,
+	type Route,
 	type RouterContext,
 	createRouter,
 	int,
@@ -125,6 +126,31 @@ test('createRouter rejects a guard above that provides an expected key of anothe
 		// @ts-expect-error the guard gives "user" as User | null, "/profile" expects User
 		route({ path: '/me', guard: maybeUser, children: [profile] }),
 	]);
+});
+
+test('a guard returns nothing or an object', () => {
+	const allowed = route({ path: '/', guard: async () => ({ user: 'ann' }) });
+	expectTypeOf(allowed.path).toEqualTypeOf<'/'>();
+	// @ts-expect-error a number cannot extend the context
+	route({ path: '/', guard: () => 1 });
+});
+
+test('render is synchronous', () => {
+	const allowed = route({ path: '/', render: () => 'page' });
+	expectTypeOf(allowed.path).toEqualTypeOf<'/'>();
+	// @ts-expect-error render only composes what is already loaded
+	route({ path: '/', render: async () => 'page' });
+});
+
+test('ok.value is unknown when children are built at runtime', async () => {
+	const built: Route[] = [];
+	const outcome = await resolve(
+		createRouter([route({ path: '/docs', children: built })]),
+		'/docs/a',
+	);
+	if (outcome.type === 'ok') {
+		expectTypeOf(outcome.value).toEqualTypeOf<unknown>();
+	}
 });
 
 test('render gets its own load data and its children results, and decides ok.value', async () => {

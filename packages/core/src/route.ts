@@ -56,6 +56,12 @@ type Prettify<T> = { [Key in keyof T]: T[Key] } & {};
 
 type Outcomes = Redirect | NotFound;
 
+// Nothing leaves the context as it is, an object extends it
+type GuardResult = void | object | Promise<void | object>;
+
+// Turns a promise returned from render into a type error
+type SynchronousOnly<RenderReturn> = RenderReturn extends PromiseLike<unknown> ? never : unknown;
+
 type RequiredContext<Requirements> = Requirements extends {
 	readonly context: infer Context extends object;
 }
@@ -236,7 +242,7 @@ export interface RouteDefinition<
 			DataOf<LoadReturn>,
 			Children
 		>,
-	) => RenderReturn;
+	) => RenderReturn & SynchronousOnly<RenderReturn>;
 }
 
 // The route as the tree sees it: its path, constraints, children and inferred types
@@ -263,7 +269,7 @@ export interface RouteFunction<Requirements extends RouteRequirements> {
 		const Path extends string,
 		const Constraints extends ParamConstraints = {},
 		const Children extends readonly Route[] = readonly [],
-		GuardReturn = void,
+		GuardReturn extends GuardResult = void,
 		LoadReturn = undefined,
 		RenderReturn = NoRender,
 	>(
