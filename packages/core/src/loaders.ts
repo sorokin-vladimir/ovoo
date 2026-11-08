@@ -5,6 +5,7 @@ import type { ResolutionInput } from './resolve.ts';
 export async function loaders({
 	match,
 	chain,
+	queries,
 	url,
 	signal,
 	context,
@@ -12,8 +13,9 @@ export async function loaders({
 	const { params } = match;
 	// Context each route sees: the given one extended by the guards from the root down to it
 	const contexts: unknown[] = [];
-	for (const node of chain) {
-		const extension = await node.guard?.({ params, context, url, signal });
+	for (const [index, node] of chain.entries()) {
+		const query = queries[index]!;
+		const extension = await node.guard?.({ params, context, query, url, signal });
 		if (isOutcome(extension)) return extension;
 		// Object.assign, because the context arrives untyped and may be absent
 		if (extension !== undefined) context = Object.assign({}, context, extension);
@@ -21,7 +23,13 @@ export async function loaders({
 	}
 	const data = await Promise.all(
 		chain.map(async (node, index) => {
-			const loaded = await node.load?.({ params, context: contexts[index], url, signal });
+			const loaded = await node.load?.({
+				params,
+				context: contexts[index],
+				query: queries[index]!,
+				url,
+				signal,
+			});
 			// Thrown, so a returned outcome ends the parallel loads like a thrown one
 			if (isOutcome(loaded)) throw loaded;
 			return loaded;
@@ -32,7 +40,13 @@ export async function loaders({
 		const node = chain[index]!;
 		const isLeaf = index === chain.length - 1;
 		if (node.render) {
-			const own = { data: data[index], params, context: contexts[index], url };
+			const own = {
+				data: data[index],
+				params,
+				context: contexts[index],
+				query: queries[index]!,
+				url,
+			};
 			result = node.render(isLeaf ? own : { ...own, child: result });
 			if (isOutcome(result)) return result;
 		} else if (isLeaf) {

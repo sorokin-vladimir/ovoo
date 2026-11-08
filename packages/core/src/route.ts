@@ -1,15 +1,19 @@
 import type { NotFound, Redirect } from './outcome.ts';
 import type { ParamConstraints } from './pattern-set.ts';
 import type { PathParamNames, PathParams } from './path-params.ts';
+import type { ParsedQuery } from './query.ts';
 import type { ResolutionInput } from './resolve.ts';
+import type { StandardSchemaV1 } from './standard-schema.ts';
 
 // What guard and load get; Route keeps it loose, route() fills in the types
 export interface StepInput<
 	Params = Readonly<Record<string, unknown>>,
 	Context = unknown,
+	Query = ParsedQuery,
 > extends Pick<ResolutionInput, 'url' | 'signal'> {
 	readonly params: Params;
 	readonly context: Context;
+	readonly query: Query;
 }
 
 // What render gets; routes with children also get their child's result
@@ -17,7 +21,8 @@ export interface RenderInput<
 	Params = Readonly<Record<string, unknown>>,
 	Context = unknown,
 	Data = unknown,
-> extends Omit<StepInput<Params, Context>, 'signal'> {
+	Query = ParsedQuery,
+> extends Omit<StepInput<Params, Context, Query>, 'signal'> {
 	readonly data: Data;
 }
 
@@ -37,6 +42,7 @@ export interface RouteTypes {
 export interface Route {
 	readonly path: string;
 	readonly params?: ParamConstraints;
+	readonly query?: ParamConstraints;
 	readonly children?: readonly Route[];
 	// Methods, so routes with precisely typed steps still fit here
 	guard?(input: StepInput): unknown;
@@ -202,19 +208,41 @@ type StepParams<Requirements, Path extends string, Constraints> = Prettify<
 	PathParams<Path, Constraints> & RequiredParams<Requirements>
 >;
 
+// A constraint that accepts absence always gives a value, so its key is required
+type AcceptsAbsence<Constraint extends StandardSchemaV1> =
+	undefined extends StandardSchemaV1.InferInput<Constraint> ? true : false;
+
+type QueryOf<QueryConstraints extends ParamConstraints> = Prettify<
+	{
+		-readonly [
+			Name in keyof QueryConstraints as AcceptsAbsence<QueryConstraints[Name]> extends true
+				? Name
+				: never
+		]: StandardSchemaV1.InferOutput<QueryConstraints[Name]>;
+	} & {
+		-readonly [
+			Name in keyof QueryConstraints as AcceptsAbsence<QueryConstraints[Name]> extends true
+				? never
+				: Name
+		]?: StandardSchemaV1.InferOutput<QueryConstraints[Name]>;
+	}
+>;
+
 type RenderArgument<
 	Params,
 	Context,
 	Data,
+	Query,
 	Children extends readonly Route[],
 > = Children extends readonly []
-	? RenderInput<Params, Context, Data>
-	: RenderInput<Params, Context, Data> & { readonly child: ResultOfRoutes<Children> };
+	? RenderInput<Params, Context, Data, Query>
+	: RenderInput<Params, Context, Data, Query> & { readonly child: ResultOfRoutes<Children> };
 
 export interface RouteDefinition<
 	Requirements,
 	Path extends string,
 	Constraints,
+	QueryConstraints extends ParamConstraints,
 	Children extends readonly Route[],
 	GuardReturn,
 	LoadReturn,
@@ -222,17 +250,20 @@ export interface RouteDefinition<
 > {
 	readonly path: Path;
 	readonly params?: Constraints & OwnParamsOnly<Path, Constraints>;
+	readonly query?: QueryConstraints;
 	readonly children?: Children;
 	readonly guard?: (
 		input: StepInput<
 			StepParams<Requirements, Path, Constraints>,
-			RequiredContext<Requirements>
+			RequiredContext<Requirements>,
+			QueryOf<QueryConstraints>
 		>,
 	) => GuardReturn;
 	readonly load?: (
 		input: StepInput<
 			StepParams<Requirements, Path, Constraints>,
-			Extend<RequiredContext<Requirements>, ExtensionOf<GuardReturn>>
+			Extend<RequiredContext<Requirements>, ExtensionOf<GuardReturn>>,
+			QueryOf<QueryConstraints>
 		>,
 	) => LoadReturn;
 	readonly render?: (
@@ -240,6 +271,7 @@ export interface RouteDefinition<
 			StepParams<Requirements, Path, Constraints>,
 			Extend<RequiredContext<Requirements>, ExtensionOf<GuardReturn>>,
 			DataOf<LoadReturn>,
+			QueryOf<QueryConstraints>,
 			Children
 		>,
 	) => RenderReturn & SynchronousOnly<RenderReturn>;
@@ -268,6 +300,7 @@ export interface RouteFunction<Requirements extends RouteRequirements> {
 	<
 		const Path extends string,
 		const Constraints extends ParamConstraints = {},
+		const QueryConstraints extends ParamConstraints = {},
 		const Children extends readonly Route[] = readonly [],
 		GuardReturn extends GuardResult = void,
 		LoadReturn = undefined,
@@ -277,6 +310,7 @@ export interface RouteFunction<Requirements extends RouteRequirements> {
 			Requirements,
 			Path,
 			Constraints,
+			QueryConstraints,
 			Children,
 			GuardReturn,
 			LoadReturn,

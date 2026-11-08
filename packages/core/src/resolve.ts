@@ -1,6 +1,7 @@
 import { loaders } from './loaders.ts';
 import { type Match, type UrlLike, type UrlParts, matchOf, urlParts } from './match.ts';
 import { type Outcome, type OutcomeOf, isOutcome, notFound, redirect } from './outcome.ts';
+import { type ParsedQuery, parseQueries } from './query.ts';
 import type { Route } from './route.ts';
 import { type Router, type RouterContext, compiledRoutesOf } from './router.ts';
 
@@ -8,6 +9,8 @@ export interface ResolutionInput {
 	readonly match: Match;
 	// Routes from the root down to the leaf, as the strategy runs them
 	readonly chain: readonly Route[];
+	// Parsed query of each route of the chain, in the same order
+	readonly queries: readonly ParsedQuery[];
 	readonly url: UrlParts;
 	// Aborted when the caller cancels or once resolve settles
 	readonly signal: AbortSignalType;
@@ -64,6 +67,7 @@ export async function resolve(
 		return redirect(found.redirect + search + hash, { permanent: true });
 	}
 	const matched = matchOf(found, chains);
+	const queries = parseQueries(matched.chain, search);
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 	const runtime = globalThis as unknown as AbortRuntime;
 	// Aborted once resolve settles, so steps still running in parallel stop
@@ -77,6 +81,7 @@ export async function resolve(
 		value = await strategy({
 			match: matched,
 			chain: matched.chain,
+			queries,
 			url: parts,
 			signal: strategySignal,
 			context: options.context,

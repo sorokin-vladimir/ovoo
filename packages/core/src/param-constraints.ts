@@ -42,3 +42,41 @@ export const uuid: StandardSchemaV1<string, string> = constraint((value) =>
 		? { value }
 		: { issues: [{ message: 'Expected a UUID' }] },
 );
+
+// For a Query param: every valid value of a key that may repeat; invalid ones are dropped
+export function list<Output>(
+	schema: StandardSchemaV1<string, Output>,
+): StandardSchemaV1<string | string[] | undefined, Output[]> {
+	return {
+		'~standard': {
+			version: 1,
+			vendor: 'ovoo',
+			validate: (raw) => {
+				const values: unknown[] = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+				const value: Output[] = [];
+				for (const item of values) {
+					const result = schema['~standard'].validate(item);
+					if (result instanceof Promise) {
+						throw new TypeError('list() needs a synchronous constraint');
+					}
+					if (!result.issues) value.push(result.value);
+				}
+				return { value };
+			},
+		},
+	};
+}
+
+// For a Query param: the value to use when it is absent or invalid
+export function withDefault<Input, Output>(
+	schema: StandardSchemaV1<Input, Output>,
+	value: Output,
+): StandardSchemaV1<Input | undefined, Output> {
+	return {
+		'~standard': {
+			version: 1,
+			vendor: 'ovoo',
+			validate: (raw) => (raw === undefined ? { value } : schema['~standard'].validate(raw)),
+		},
+	};
+}
