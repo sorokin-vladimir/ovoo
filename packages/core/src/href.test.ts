@@ -14,6 +14,11 @@ const blog = route({ path: '/blog/:slug?' });
 const archive = route({ path: '/archive{/:year/:month}?', params: { year: int, month: int } });
 const router = createRouter([users, tag, file, blog, archive]);
 
+// The core lib has no DOM types; every supported runtime has URL at run time
+type URLConstructor = new (input: string) => { readonly hash: string };
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+const NativeURL = (globalThis as unknown as { URL: URLConstructor }).URL;
+
 describe('href', () => {
 	test('builds the canonical URL that matches back to the same route and params', () => {
 		const all = href(router, '/users');
@@ -57,6 +62,14 @@ describe('href', () => {
 		});
 		expect(url).toBe('/search?q=a+b&tags=1&tags=2#top%20x');
 		expect(href(withSearch, '/search', { query: {}, hash: '' })).toBe('/search');
+	});
+
+	test('encodes the hash the way a browser does', () => {
+		const hash = '100% ü"<>`{}|^#a';
+		const encoded = '100%%20%C3%BC%22%3C%3E%60{}|^#a';
+		expect(href(router, '/users', { hash })).toBe(`/users#${encoded}`);
+		// The URL parser of the runtime is the reference
+		expect(new NativeURL(`https://example.com/#${hash}`).hash).toBe(`#${encoded}`);
 	});
 
 	test('follows the trailing slash policy of the router', () => {

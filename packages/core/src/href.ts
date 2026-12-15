@@ -133,6 +133,7 @@ export function href(router: Router, pattern: string, args: HrefArgs = {}): stri
 	return (
 		(trailingSlash && path !== '/' ? `${path}/` : path) +
 		(query ? `?${query}` : '') +
-		(args.hash ? `#${encodeURI(args.hash)}` : '')
+		// Printable ASCII but space, '"', "<", ">" and "`" stays, as the URL parser leaves it
+		(args.hash ? `#${args.hash.replace(/[^!#-;=?-_a-~]/gu, encodeURIComponent)}` : '')
 	);
 }
