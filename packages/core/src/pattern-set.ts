@@ -196,8 +196,8 @@ function canonicalPath(variant: Variant, segments: readonly string[]): string {
 // Characters the WHATWG URL parser leaves as is in a path; everything else is encoded
 const unencoded = /^[\w!$&'()*+,\-.:;=@[\]|~]$/;
 
-// Encodes only what a browser would encode, plus "%" and "/" that would change the meaning
-function encodeSegment(segment: string): string {
+// Internal: encodes only what a browser would encode, plus "%" and "/" that would change the meaning
+export function encodeSegment(segment: string): string {
 	// Dot segments would be collapsed by the URL parser
 	if (segment === '.' || segment === '..') return segment.replaceAll('.', '%2E');
 	let encoded = '';

@@ -16,6 +16,8 @@ export interface CompiledRoutes {
 	readonly patternSet: PatternSet;
 	// Route chain of every leaf by its full pattern, which is unique in a router
 	readonly chains: ReadonlyMap<string, readonly Route[]>;
+	// Whether href ends a canonical URL with a slash
+	readonly trailingSlash: boolean;
 	// Only an explicitly passed one; resolve supplies the default
 	readonly strategy?: ResolutionStrategy;
 }
@@ -35,8 +37,12 @@ type JoinPatterns<Parent extends string, Child extends string> = Child extends '
 
 type OwnConstraints<Node> = Node extends { readonly params: infer Params } ? Params : {};
 
-// Leaves under one route with the constraints of their whole chain; a union of routes distributes
-type LeafEntries<Node, Parent extends string, Constraints> = Node extends {
+type OwnQuery<Node> = Node extends { readonly query: infer Query } ? Query : never;
+
+// Leaves under one route with the constraints of their whole chain; a union of routes distributes.
+// Path constraints never overlap, so they intersect; query constraints of one name may differ
+// between routes of a chain, so each route's set is kept apart in a union
+type LeafEntries<Node, Parent extends string, Constraints, Queries> = Node extends {
 	readonly path: infer Path extends string;
 }
 	? Node extends { readonly children: infer Children extends readonly Route[] }
@@ -44,20 +50,26 @@ type LeafEntries<Node, Parent extends string, Constraints> = Node extends {
 			? {
 					pattern: JoinPatterns<Parent, Path>;
 					constraints: Constraints & OwnConstraints<Node>;
+					queries: Queries | OwnQuery<Node>;
 				}
 			: number extends Children['length']
 				? // Children built at runtime: their paths are not known to the type system
-					{ pattern: string; constraints: {} }
+					{ pattern: string; constraints: {}; queries: never }
 				: LeafEntries<
 						Children[number],
 						JoinPatterns<Parent, Path>,
-						Constraints & OwnConstraints<Node>
+						Constraints & OwnConstraints<Node>,
+						Queries | OwnQuery<Node>
 					>
-		: { pattern: JoinPatterns<Parent, Path>; constraints: Constraints & OwnConstraints<Node> }
+		: {
+				pattern: JoinPatterns<Parent, Path>;
+				constraints: Constraints & OwnConstraints<Node>;
+				queries: Queries | OwnQuery<Node>;
+			}
 	: never;
 
 type RouterLeaves<R extends Router> =
-	R extends Router<infer Routes> ? LeafEntries<Routes[number], '', {}> : never;
+	R extends Router<infer Routes> ? LeafEntries<Routes[number], '', {}, never> : never;
 
 // Every full path pattern a router matches
 export type FullPathPattern<R extends Router> = RouterLeaves<R>['pattern'];
@@ -68,16 +80,26 @@ export type RouteParams<R extends Router, Pattern extends FullPathPattern<R>> = 
 	LeafConstraints<RouterLeaves<R>, Pattern>
 >;
 
+// Query constraints of one full pattern: a union with one member per route that declares any
+export type RouteQueries<R extends Router, Pattern extends FullPathPattern<R>> = LeafField<
+	RouterLeaves<R>,
+	Pattern,
+	'queries'
+>;
+
 // A leaf's pattern can be a union when a route's path is (a helper taking several paths),
 // so the entry is found by assignability rather than by Extract
-type LeafConstraints<Entry, Pattern extends string> = Entry extends {
-	pattern: infer Patterns;
-	constraints: infer Constraints;
-}
+type LeafField<
+	Entry,
+	Pattern extends string,
+	Field extends 'constraints' | 'queries',
+> = Entry extends { pattern: infer Patterns }
 	? Pattern extends Patterns
-		? Constraints
+		? Entry[Field & keyof Entry]
 		: never
 	: never;
+
+type LeafConstraints<Entry, Pattern extends string> = LeafField<Entry, Pattern, 'constraints'>;
 
 declare const routeTree: unique symbol;
 
@@ -166,5 +188,6 @@ export function compileRoutes(
 		leaves,
 		patternSet: createPatternSet(entries, options),
 		chains: new Map(leaves.map((leaf) => [leaf.fullPattern, leaf.chain])),
+		trailingSlash: options.trailingSlash === 'always',
 	};
 }

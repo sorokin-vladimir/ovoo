@@ -7,11 +7,20 @@ export type ParsedQuery = Readonly<Record<string, unknown>>;
 
 interface SearchParams {
 	getAll(name: string): string[];
+	append(name: string, value: string): void;
+	toString(): string;
 }
 
 // Every supported runtime has it; the core lib just does not declare it
 interface SearchParamsRuntime {
-	readonly URLSearchParams: new (search: string) => SearchParams;
+	readonly URLSearchParams: new (search?: string) => SearchParams;
+}
+
+// Internal: URLSearchParams, typed for the core lib
+export function searchParams(search?: string): SearchParams {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+	const runtime = globalThis as unknown as SearchParamsRuntime;
+	return new runtime.URLSearchParams(search);
 }
 
 // What a constraint is given: nothing, the only value, or all of a repeated key
@@ -48,8 +57,6 @@ function parseOwn(constraints: ParamConstraints, found: SearchParams): ParsedQue
 
 // Internal: one parsed query per route of the chain, in the same order
 export function parseQueries(chain: readonly Route[], search: string): readonly ParsedQuery[] {
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion
-	const runtime = globalThis as unknown as SearchParamsRuntime;
-	const found = new runtime.URLSearchParams(search);
+	const found = searchParams(search);
 	return chain.map((node) => parseOwn(node.query ?? {}, found));
 }

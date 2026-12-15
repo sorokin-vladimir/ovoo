@@ -282,11 +282,13 @@ export type RouteOf<
 	Requirements,
 	Path extends string,
 	Constraints,
+	QueryConstraints,
 	Children extends readonly Route[],
 	GuardReturn,
 	LoadReturn,
 	RenderReturn,
 > = { readonly path: Path } & ({} extends Constraints ? {} : { readonly params: Constraints }) &
+	({} extends QueryConstraints ? {} : { readonly query: QueryConstraints }) &
 	(Children extends readonly [] ? {} : { readonly children: Children }) & {
 		readonly [routeTypes]?: {
 			readonly requirements: Requirements;
@@ -318,7 +320,16 @@ export interface RouteFunction<Requirements extends RouteRequirements> {
 		>,
 		// NoInfer: a call nested in children must not take its types from the parent's Route[]
 	): NoInfer<
-		RouteOf<Requirements, Path, Constraints, Children, GuardReturn, LoadReturn, RenderReturn>
+		RouteOf<
+			Requirements,
+			Path,
+			Constraints,
+			QueryConstraints,
+			Children,
+			GuardReturn,
+			LoadReturn,
+			RenderReturn
+		>
 	>;
 }
 
